@@ -1,0 +1,10 @@
+name: dskst-skills
+version: 0.1.0
+description: Daisuke Sato's AI skill collections for Domain-Driven Design and planning/estimation.
+author: dskst
+license: MIT
+includes: auto
+dependencies:
+  apm:
+    - path: ./packages/ddd-skills
+    - path: ./packages/planning-skills

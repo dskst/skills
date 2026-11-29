@@ -1,0 +1,107 @@
+// 識別子・状態遷移・不変条件を備えたエンティティの実装例（言語非依存の擬似コード）
+
+// === 識別子（Value Object） ===
+
+OrderId:
+  value: UUID
+
+  static generate() -> OrderId:
+    return OrderId(UUID.randomUUID())
+
+  equals(other: OrderId) -> boolean:
+    return this.value == other.value
+
+
+// === 状態を表す Value Object（遷移ルールを内包） ===
+
+OrderStatus:
+  value: Enum(DRAFT, PLACED, CONFIRMED, SHIPPED, DELIVERED, CANCELLED)
+
+  canTransitionTo(next: OrderStatus) -> boolean:
+    allowed = {
+      DRAFT:     [PLACED, CANCELLED],
+      PLACED:    [CONFIRMED, CANCELLED],
+      CONFIRMED: [SHIPPED],
+      SHIPPED:   [DELIVERED],
+      DELIVERED: [],
+      CANCELLED: []
+    }
+    return next in allowed[this.value]
+
+
+// === エンティティ ===
+
+Order:
+  id: OrderId                      // 同一性はIDのみで判定する
+  customerId: CustomerId           // 他の集約への参照はIDのみ
+  items: List<OrderItem>           // 外部に直接公開しない
+  status: OrderStatus
+  cancelReason: String?
+
+  // 生成はファクトリメソッドで意図を表す
+  static place(customerId: CustomerId, items: List<OrderItem>) -> Order:
+    assert items.isNotEmpty(), "注文には1つ以上の明細が必要である"
+    order = Order(
+      id: OrderId.generate(),      // ドメイン層でIDを生成する
+      customerId: customerId,
+      items: items,
+      status: PLACED
+    )
+    order.recordEvent(OrderPlaced(order.id, customerId))
+    return order
+
+  // === ビジネスメソッド（セッターは持たない） ===
+
+  confirm():
+    assertTransition(CONFIRMED)
+    this.status = CONFIRMED
+    recordEvent(OrderConfirmed(this.id))
+
+  cancel(reason: String):
+    assertTransition(CANCELLED)
+    assert reason is not blank, "キャンセル理由は必須である"
+    this.status = CANCELLED
+    this.cancelReason = reason
+    recordEvent(OrderCancelled(this.id, reason))
+
+  addItem(item: OrderItem):
+    assert this.status == DRAFT, "確定後の注文には明細を追加できない"
+    assert this.items.size < 100, "明細は100件までである"
+    this.items.add(item)
+
+  // === 問い合わせ（Tell, Don't Ask） ===
+
+  canConfirm() -> boolean:
+    return this.status.canTransitionTo(CONFIRMED)
+
+  totalAmount() -> Money:
+    return this.items.sumOf(item -> item.subtotal())
+
+  // コレクションは読み取り専用で返す
+  itemList() -> ReadOnlyList<OrderItem>:
+    return this.items.asReadOnly()
+
+  // === 同一性 ===
+
+  equals(other: Order) -> boolean:
+    return this.id == other.id     // 属性ではなくIDで比較する
+
+  // === 内部ヘルパー ===
+
+  private assertTransition(next: OrderStatus):
+    if not this.status.canTransitionTo(next):
+      throw InvalidOrderStateException(this.id, this.status, next)
+
+
+// === アンチパターン: 貧血エンティティ（こう書いてはいけない） ===
+
+// Order:
+//   id, customerId, items, status
+//   getStatus() / setStatus(status)        // 不変条件を迂回できる
+//   getItems() / setItems(items)           // コレクションを直接差し替えられる
+//
+// OrderService:
+//   cancelOrder(order, reason):            // ロジックがサービスに漏れている
+//     if order.getStatus() == PLACED:
+//       order.setStatus(CANCELLED)
+//       order.setCancelReason(reason)

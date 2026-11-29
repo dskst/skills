@@ -1,0 +1,32 @@
+{
+  "name": "dskst-skills",
+  "owner": {
+    "name": "dskst"
+  },
+  "plugins": [
+    {
+      "name": "ddd-skills",
+      "source": "./packages/ddd-skills",
+      "description": "A comprehensive Claude Code plugin for Domain-Driven Design (DDD) practices. Covers strategic design to tactical patterns with 12 skills and 4 agents.",
+      "version": "0.2.0",
+      "author": {
+        "name": "dskst"
+      },
+      "repository": "https://github.com/dskst/skills",
+      "license": "MIT",
+      "keywords": ["ddd", "domain-driven-design", "architecture", "design-patterns"]
+    },
+    {
+      "name": "planning-skills",
+      "source": "./packages/planning-skills",
+      "description": "Planning and estimation plugin: requirement breakdown, Fibonacci/PERT points, risk identification, and GitHub/Notion task registration.",
+      "version": "0.1.0",
+      "author": {
+        "name": "dskst"
+      },
+      "repository": "https://github.com/dskst/skills",
+      "license": "MIT",
+      "keywords": ["planning", "estimation", "story-points", "fibonacci", "pert", "agile"]
+    }
+  ]
+}

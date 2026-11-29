@@ -1,0 +1,6 @@
+name: planning-skills
+version: 0.1.0
+description: Planning and estimation skills for Epic/Story breakdown, Fibonacci/PERT points, and risk.
+author: dskst
+license: MIT
+includes: auto

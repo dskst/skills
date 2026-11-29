@@ -1,0 +1,118 @@
+// 貧血ドメインモデル + トランザクションスクリプトを段階的に改善する例
+//（言語非依存の擬似コード）
+
+// ============================================================
+// Before: 貧血モデル + トランザクションスクリプト
+// ============================================================
+
+// データの入れ物（ロジックなし）
+Order:
+  id: String
+  customerId: String
+  items: List<OrderItem>
+  status: String
+  totalPrice: int
+  // getter / setter のみ
+
+// すべてのロジックがサービスに集中
+OrderService:
+  cancelOrder(orderId: String, reason: String):
+    order = orderRepository.findById(orderId)
+
+    // 状態判定がサービスに漏れている
+    if order.getStatus() != "PLACED" AND order.getStatus() != "CONFIRMED":
+      throw Exception("キャンセルできません")
+
+    // 計算ロジックがサービスに漏れている
+    refund = 0
+    for item in order.getItems():
+      refund = refund + item.getPrice() * item.getQuantity()
+    if order.getStatus() == "CONFIRMED":
+      refund = refund - 500   // キャンセル手数料（マジックナンバー）
+
+    // セッターで状態を直接変更（不変条件の保護なし）
+    order.setStatus("CANCELLED")
+    order.setCancelReason(reason)
+    orderRepository.save(order)
+
+    // 集約をまたぐ更新が同一トランザクションに混在
+    inventory = inventoryRepository.findByOrderId(orderId)
+    inventory.setReserved(false)
+    inventoryRepository.save(inventory)
+
+
+// ============================================================
+// Step 2: Value Object の抽出（Money）
+// ============================================================
+
+Money:
+  amount: Decimal
+  currency: CurrencyCode
+
+  add(other: Money) -> Money
+  subtract(other: Money) -> Money
+  // 金額計算の検証・ロジックがVOに集約される
+
+
+// ============================================================
+// Step 3: ロジックをエンティティへ移動（貧血解消）
+// ============================================================
+
+Order:
+  id: OrderId
+  customerId: CustomerId
+  items: List<OrderItem>
+  status: OrderStatus            // String → 遷移ルールを持つVO
+  cancelReason: String?
+
+  CANCELLATION_FEE = Money.of(500, "JPY")   // マジックナンバーに名前を付ける
+
+  // 状態判定はエンティティ自身が答える
+  canCancel() -> boolean:
+    return this.status in [PLACED, CONFIRMED]
+
+  // ビジネス操作として表現（セッターは削除）
+  cancel(reason: String):
+    if not canCancel():
+      throw OrderNotCancellableException(this.id, this.status)
+    this.status = CANCELLED
+    this.cancelReason = reason
+    recordEvent(OrderCancelled(this.id, reason))   // Step 6 で利用
+
+  // 計算ロジックもエンティティへ
+  refundAmount() -> Money:
+    total = this.items.sumOf(item -> item.subtotal())
+    if this.status == CONFIRMED:
+      return total.subtract(CANCELLATION_FEE)
+    return total
+
+
+// ============================================================
+// Step 5-6: アプリケーション層は手順のみ + イベントで集約を分離
+// ============================================================
+
+CancelOrderUseCase:
+  execute(orderId: OrderId, reason: String):
+    order = orderRepository.findById(orderId)
+
+    refund = order.refundAmount()   // ルールはドメインに問い合わせる
+    order.cancel(reason)            // 不変条件はエンティティが守る
+
+    orderRepository.save(order)     // 更新する集約は1つだけ
+    eventPublisher.publish(order.pullEvents())
+
+// 在庫の解放は別トランザクション（結果整合性）
+InventoryReleaseHandler:
+  on OrderCancelled(event):
+    inventory = inventoryRepository.findByOrderId(event.orderId)
+    inventory.release()             // こちらもビジネスメソッドで
+    inventoryRepository.save(inventory)
+
+
+// ============================================================
+// 改善の要点
+// ============================================================
+// 1. ルールの所在: サービス → エンティティ/VO（重複と不整合が消える）
+// 2. 不変条件: セッター経由の迂回が不可能になる
+// 3. トランザクション境界: 1トランザクション1集約に是正
+// 4. 各Stepは独立にリリース可能。テストが通ることを確認しながら進める
