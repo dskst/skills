@@ -1,0 +1,19 @@
+{
+  "name": "ddd-skills",
+  "version": "0.2.0",
+  "description": "A comprehensive Claude Code plugin for Domain-Driven Design (DDD) practices. Covers strategic design to tactical patterns with 16 features.",
+  "author": {
+    "name": "dskst",
+    "url": "https://github.com/dskst"
+  },
+  "homepage": "https://github.com/dskst/skills",
+  "repository": "https://github.com/dskst/skills",
+  "license": "MIT",
+  "keywords": [
+    "ddd",
+    "domain-driven-design",
+    "architecture",
+    "design-patterns"
+  ],
+  "skills": "./skills/"
+}

@@ -1,0 +1,91 @@
+// ドメインサービスの実装例（言語非依存の擬似コード）
+
+// === 1. 複数の集約にまたがる操作 ===
+
+// 送金は「どちらの口座のメソッドか」を決められない。
+// 操作そのものがドメインの概念なので、ドメインサービスにする。
+
+TransferService:
+  // 状態を持たない（ステートレス）
+
+  transfer(from: Account, to: Account, amount: Money) -> TransferResult:
+    assert amount.isPositive(), "送金額は正の値でなければならない"
+    if not from.canWithdraw(amount):
+      throw InsufficientBalanceException(from.id, amount)
+
+    from.withdraw(amount)
+    to.deposit(amount)
+    return TransferResult.success(from.id, to.id, amount)
+
+// 注意: 2つの Account 集約の永続化（トランザクション管理）は
+// アプリケーション層の責務である。ドメインサービスはルールのみを表現する。
+//
+// TransferUseCase（アプリケーション層）:
+//   execute(fromId, toId, amount):
+//     from = accountRepository.findById(fromId)
+//     to = accountRepository.findById(toId)
+//     result = transferService.transfer(from, to, amount)   // ドメインサービス
+//     accountRepository.save(from)                          // 永続化は手順
+//     accountRepository.save(to)
+//     return result
+
+
+// === 2. ドメインポリシー（実装の差し替えが必要なルール） ===
+
+// 割引方針は顧客にも注文にも属さない独立したビジネスルール。
+// 実装が複数あるためインターフェースとして定義する。
+
+interface DiscountPolicy:
+  applicableDiscount(customer: Customer, order: Order) -> Discount
+
+RegularDiscountPolicy implements DiscountPolicy:
+  applicableDiscount(customer, order) -> Discount:
+    if order.totalAmount().isGreaterThan(Money.of(10000, "JPY")):
+      return Discount.percentage(5)
+    return Discount.none()
+
+MemberDiscountPolicy implements DiscountPolicy:
+  applicableDiscount(customer, order) -> Discount:
+    base = RegularDiscountPolicy().applicableDiscount(customer, order)
+    if customer.isPremiumMember():
+      return base.combine(Discount.percentage(10))
+    return base
+
+
+// === 3. リポジトリを参照する検証（一意性チェック） ===
+
+// エンティティは自分以外のインスタンスを知らないため、
+// コレクション全体への問い合わせはドメインサービスにする。
+
+CustomerUniquenessChecker:
+  customerRepository: CustomerRepository   // インターフェース（ポート）にのみ依存
+
+  constructor(customerRepository: CustomerRepository):
+    this.customerRepository = customerRepository
+
+  assertUnique(email: EmailAddress):
+    if this.customerRepository.existsByEmail(email):
+      throw DuplicateCustomerException(email)
+
+// 利用側（アプリケーション層のユースケース）:
+//   registerCustomer(command):
+//     email = EmailAddress(command.email)
+//     uniquenessChecker.assertUnique(email)     // ドメインルールの検証
+//     customer = Customer.register(email, ...)
+//     customerRepository.save(customer)
+
+
+// === アンチパターン: ロジックの吸い上げ（こう書いてはいけない） ===
+
+// OrderService:
+//   calculateTotal(order: Order) -> Money:      // Order 自身のメソッドにすべき
+//     total = Money.zero("JPY")
+//     for item in order.getItems():
+//       total = total.add(item.getPrice().multiply(item.getQuantity()))
+//     return total
+//
+//   canCancel(order: Order) -> boolean:         // Order 自身のメソッドにすべき
+//     return order.getStatus() == PLACED
+//
+// → 主語が Order なら Order のメソッドである。
+//   サービスに集めるとエンティティが貧血化する。

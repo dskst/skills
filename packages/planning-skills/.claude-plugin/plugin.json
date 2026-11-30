@@ -1,0 +1,20 @@
+{
+  "name": "planning-skills",
+  "version": "0.1.0",
+  "description": "タスクのプランニングと見積もりを支援するプラグイン。要件分解、PERT/単純見積もり、リスク識別、Epic/Story管理、タスクツール（GitHub/Notion）連携を提供する。",
+  "author": {
+    "name": "dskst"
+  },
+  "repository": "https://github.com/dskst/skills",
+  "license": "MIT",
+  "keywords": [
+    "planning",
+    "estimation",
+    "story-points",
+    "fibonacci",
+    "pert",
+    "task-decomposition",
+    "risk-identification",
+    "agile"
+  ]
+}

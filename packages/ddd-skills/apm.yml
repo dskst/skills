@@ -1,0 +1,6 @@
+name: ddd-skills
+version: 0.2.0
+description: Domain-Driven Design skills and agents, from strategic design to tactical patterns.
+author: dskst
+license: MIT
+includes: auto
